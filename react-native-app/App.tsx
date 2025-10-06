@@ -1,0 +1,261 @@
+import { useState } from 'react';
+import { StyleSheet, Text, View, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { Asset } from 'expo-asset';
+import * as FileSystem from 'expo-file-system';
+import {
+  generateCircomProof,
+  verifyCircomProof,
+  ProofLibOption,
+  CircomProofLib,
+  CircomProofResult,
+} from './modules/mopro';
+
+export default function App() {
+  const [inputA, setInputA] = useState('3');
+  const [inputB, setInputB] = useState('5');
+  const [result, setResult] = useState<string>('');
+  const [proof, setProof] = useState<CircomProofResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [zkeyPath, setZkeyPath] = useState<string>('');
+
+  const loadZkey = async () => {
+    try {
+      const asset = Asset.fromModule(require('./assets/multiplier2_final.zkey'));
+      await asset.downloadAsync();
+      const localUri = asset.localUri || asset.uri;
+      
+      const filename = 'multiplier2_final.zkey';
+      const destPath = `${FileSystem.documentDirectory}${filename}`;
+      
+      const fileInfo = await FileSystem.getInfoAsync(destPath);
+      if (!fileInfo.exists) {
+        await FileSystem.copyAsync({
+          from: localUri,
+          to: destPath,
+        });
+      }
+      
+      setZkeyPath(destPath);
+      return destPath;
+    } catch (error) {
+      console.error('Error loading zkey:', error);
+      setResult(`Error loading zkey: ${error}`);
+      return null;
+    }
+  };
+
+  const handleGenerateProof = async () => {
+    setLoading(true);
+    setResult('');
+    
+    try {
+      let path = zkeyPath;
+      if (!path) {
+        path = await loadZkey();
+        if (!path) return;
+      }
+
+      const circuitInputs = {
+        a: inputA,
+        b: inputB,
+      };
+
+      const proofLib: CircomProofLib = {
+        proofLib: ProofLibOption.Rapidsnark,
+      };
+
+      const startTime = Date.now();
+      
+      const proofResult = await generateCircomProof(
+        path,
+        JSON.stringify(circuitInputs),
+        proofLib
+      );
+      
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+
+      setProof(proofResult);
+      setResult(`✅ Proof generated successfully!\n\nTime: ${duration}ms\n\nPublic inputs: ${proofResult.inputs.join(', ')}\n\nExpected result: ${parseInt(inputA) * parseInt(inputB)}`);
+    } catch (error) {
+      setResult(`❌ Error generating proof: ${error}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyProof = async () => {
+    if (!proof) {
+      setResult('❌ Generate a proof first!');
+      return;
+    }
+
+    setLoading(true);
+    
+    try {
+      let path = zkeyPath;
+      if (!path) {
+        path = await loadZkey();
+        if (!path) return;
+      }
+
+      const proofLib: CircomProofLib = {
+        proofLib: ProofLibOption.Rapidsnark,
+      };
+
+      const startTime = Date.now();
+      
+      const isValid = await verifyCircomProof(path, proof, proofLib);
+      
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+
+      if (isValid) {
+        setResult(`✅ Proof verification PASSED!\n\nTime: ${duration}ms\n\nThe proof is valid. ${inputA} × ${inputB} = ${parseInt(inputA) * parseInt(inputB)}`);
+      } else {
+        setResult(`❌ Proof verification FAILED!\n\nTime: ${duration}ms`);
+      }
+    } catch (error) {
+      setResult(`❌ Error verifying proof: ${error}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.title}>ZK Multiplication Prover</Text>
+      <Text style={styles.subtitle}>Powered by Mopro + RapidSnark</Text>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.label}>Number A:</Text>
+        <TextInput
+          style={styles.input}
+          value={inputA}
+          onChangeText={setInputA}
+          keyboardType="numeric"
+          placeholder="Enter first number"
+        />
+      </View>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.label}>Number B:</Text>
+        <TextInput
+          style={styles.input}
+          value={inputB}
+          onChangeText={setInputB}
+          keyboardType="numeric"
+          placeholder="Enter second number"
+        />
+      </View>
+
+      <TouchableOpacity
+        style={[styles.button, styles.generateButton]}
+        onPress={handleGenerateProof}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>Generate Proof</Text>
+        )}
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.button, styles.verifyButton, !proof && styles.buttonDisabled]}
+        onPress={handleVerifyProof}
+        disabled={loading || !proof}
+      >
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>Verify Proof</Text>
+        )}
+      </TouchableOpacity>
+
+      {result ? (
+        <View style={styles.resultContainer}>
+          <Text style={styles.resultText}>{result}</Text>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flexGrow: 1,
+    backgroundColor: '#0f0f23',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#00ff41',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#888',
+    marginBottom: 40,
+  },
+  inputContainer: {
+    width: '100%',
+    marginBottom: 20,
+  },
+  label: {
+    fontSize: 16,
+    color: '#00ff41',
+    marginBottom: 8,
+    fontWeight: '600',
+  },
+  input: {
+    backgroundColor: '#1a1a2e',
+    color: '#fff',
+    padding: 15,
+    borderRadius: 8,
+    fontSize: 18,
+    borderWidth: 1,
+    borderColor: '#00ff41',
+  },
+  button: {
+    width: '100%',
+    padding: 18,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  generateButton: {
+    backgroundColor: '#00ff41',
+  },
+  verifyButton: {
+    backgroundColor: '#0066ff',
+  },
+  buttonDisabled: {
+    backgroundColor: '#333',
+    opacity: 0.5,
+  },
+  buttonText: {
+    color: '#000',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  resultContainer: {
+    width: '100%',
+    backgroundColor: '#1a1a2e',
+    padding: 20,
+    borderRadius: 8,
+    marginTop: 20,
+    borderWidth: 1,
+    borderColor: '#00ff41',
+  },
+  resultText: {
+    color: '#00ff41',
+    fontSize: 14,
+    fontFamily: 'monospace',
+    lineHeight: 20,
+  },
+});
