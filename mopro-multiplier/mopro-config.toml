@@ -1,0 +1,18 @@
+[project]
+name = "mopro-multiplier"
+version = "0.1.0"
+
+[[circom]]
+name = "multiplier2"
+circuit_dir = "../circuits"
+circuit_file = "multiplier2.circom"
+zkey_file = "../circuits/multiplier2_final.zkey"
+wasm_file = "../circuits/multiplier2.wasm"
+
+[build]
+ios = true
+android = true
+web = false
+
+[prover]
+backend = "rapidsnark"
