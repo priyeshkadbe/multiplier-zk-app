@@ -1,22 +1,24 @@
-import { useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  View,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  ActivityIndicator,
-} from "react-native";
-import { Asset } from "expo-asset";
-import * as FileSystem from "expo-file-system";
-import {
-  generateCircomProof,
-  verifyCircomProof,
-  ProofLibOption,
   CircomProofLib,
   CircomProofResult,
+  generateCircomProof,
+  ProofLibOption,
+  verifyCircomProof,
 } from "@/modules/mopro";
+import { Asset } from "expo-asset";
+import * as FileSystem from "expo-file-system/legacy";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import multiplierZkey from "../../assets/multiplier2_final.zkey";
 
 export default function HomeScreen() {
   const [inputA, setInputA] = useState("3");
@@ -26,11 +28,16 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(false);
   const [zkeyPath, setZkeyPath] = useState<string>("");
 
-  const loadZkey = async () => {
+  const normalizePathForNative = (p: string): string => {
+    if (Platform.OS === "android" && p.startsWith("file://")) {
+      return p.replace("file://", "");
+    }
+    return p;
+  };
+
+  const loadZkey = async (): Promise<string> => {
     try {
-      const asset = Asset.fromModule(
-        require("../../assets/multiplier2_final.zkey")
-      );
+      const asset = Asset.fromModule(multiplierZkey);
       await asset.downloadAsync();
       const localUri = asset.localUri || asset.uri;
 
@@ -45,12 +52,13 @@ export default function HomeScreen() {
         });
       }
 
-      setZkeyPath(destPath);
-      return destPath;
+      const normalized = normalizePathForNative(destPath);
+      setZkeyPath(normalized);
+      return normalized;
     } catch (error) {
       console.error("Error loading zkey:", error);
       setResult(`Error loading zkey: ${error}`);
-      return null;
+      throw error instanceof Error ? error : new Error(String(error));
     }
   };
 
@@ -59,10 +67,9 @@ export default function HomeScreen() {
     setResult("");
 
     try {
-      let path = zkeyPath;
+      let path: string = zkeyPath;
       if (!path) {
         path = await loadZkey();
-        if (!path) return;
       }
 
       const circuitInputs = {
@@ -77,7 +84,7 @@ export default function HomeScreen() {
       const startTime = Date.now();
 
       const proofResult = await generateCircomProof(
-        path,
+        normalizePathForNative(path),
         JSON.stringify(circuitInputs),
         proofLib
       );
@@ -107,10 +114,9 @@ export default function HomeScreen() {
     setLoading(true);
 
     try {
-      let path = zkeyPath;
+      let path: string = zkeyPath;
       if (!path) {
         path = await loadZkey();
-        if (!path) return;
       }
 
       const proofLib: CircomProofLib = {
@@ -118,7 +124,11 @@ export default function HomeScreen() {
       };
 
       const startTime = Date.now();
-      const isValid = await verifyCircomProof(path, proof, proofLib);
+      const isValid = await verifyCircomProof(
+        normalizePathForNative(path),
+        proof,
+        proofLib
+      );
       const endTime = Date.now();
       const duration = endTime - startTime;
 
