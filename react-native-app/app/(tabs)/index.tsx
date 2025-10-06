@@ -212,6 +212,17 @@ export default function HomeScreen() {
           <Text style={styles.resultText}>{result}</Text>
         </View>
       ) : null}
+
+      {proof ? (
+        <View style={styles.proofContainer}>
+          <Text style={styles.proofTitle}>Proof (JSON)</Text>
+          <ScrollView horizontal={true}>
+            <Text style={styles.codeText}>
+              {JSON.stringify(proof, null, 2)}
+            </Text>
+          </ScrollView>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -285,6 +296,26 @@ const styles = StyleSheet.create({
     marginTop: 20,
     borderWidth: 1,
     borderColor: "#00ff41",
+  },
+  proofContainer: {
+    width: "100%",
+    backgroundColor: "#0d0d1a",
+    padding: 16,
+    borderRadius: 8,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: "#0044aa",
+  },
+  proofTitle: {
+    color: "#66aaff",
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  codeText: {
+    color: "#cce3ff",
+    fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }),
+    fontSize: 12,
   },
   resultText: {
     color: "#00ff41",
