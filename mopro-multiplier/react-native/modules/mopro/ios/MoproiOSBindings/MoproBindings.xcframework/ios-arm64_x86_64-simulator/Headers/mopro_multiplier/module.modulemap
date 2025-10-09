@@ -1,0 +1,4 @@
+module mopro_multiplierFFI {
+    header "mopro_multiplierFFI.h"
+    export *
+}
